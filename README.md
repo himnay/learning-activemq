@@ -2,7 +2,8 @@
 
 Spring Boot + ActiveMQ Classic learning project — event-driven style. A REST API publishes a typed `OrderCreatedEvent` as JSON (Jackson message converter with type-id mappings, shared records in a common module); a standalone consumer subscribes with [`@JmsListener`][JmsListener]s. Around that one event the project demonstrates the classic messaging patterns: plain pub/sub, virtual-topic round-robin, request-reply, durable subscriptions, and redelivery with per-queue DLQs.
 
-## <span style="color:hsl(98,80%,58%)">Table of Contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(98,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of Contents"></a></span>
 
 **Part 1 — The Project**
 
@@ -47,7 +48,7 @@ Spring Boot + ActiveMQ Classic learning project — event-driven style. A REST A
 ---
 
 <a id="architecture"></a>
-## <span style="color:hsl(235,80%,58%)">1. 🏗️ Architecture</span>
+## <span style="color:hsl(235,80%,58%)">1. 🏗️ <a name="h-01-architecture"><img src="images/icons/heading/README/01-architecture.svg" height="36" align="middle" alt="Architecture"></a></span>
 
 ```mermaid
 flowchart LR
@@ -61,12 +62,12 @@ flowchart LR
 ```
 
 <a id="types"></a>
-## <span style="color:hsl(13,80%,58%)">🧩 Types</span>
+## <span style="color:hsl(13,80%,58%)">🧩 <a name="h-00-types"><img src="images/icons/heading/README/00-types.svg" height="36" align="middle" alt="Types"></a></span>
 
 ![messaging-broker-types.png](images/messaging-broker-types.png)
 
 <a id="modules"></a>
-## <span style="color:hsl(150,80%,58%)">2. 📦 Modules</span>
+## <span style="color:hsl(150,80%,58%)">2. 📦 <a name="h-02-modules"><img src="images/icons/heading/README/02-modules.svg" height="36" align="middle" alt="Modules"></a></span>
 
 | Module               | Port | What it does                                                                                    |
 |----------------------|------|-------------------------------------------------------------------------------------------------|
@@ -77,7 +78,7 @@ flowchart LR
 All modules inherit from the root POM (shared: `spring-boot-starter-activemq`, actuator, Lombok, test) which inherits from `super-pom` (Spring Boot 4.1 parent, Java 27, BOM).
 
 <a id="events--serialization"></a>
-## <span style="color:hsl(288,80%,58%)">3. ✉️ Events & serialization</span>
+## <span style="color:hsl(288,80%,58%)">3. ✉️ <a name="h-03-events-serialization"><img src="images/icons/heading/README/03-events-serialization.svg" height="36" align="middle" alt="Events &amp; serialization"></a></span>
 
 | Event                     | Destination                            | Fields                                                                          |
 |---------------------------|----------------------------------------|---------------------------------------------------------------------------------|
@@ -115,7 +116,7 @@ jmsTemplate.convertAndSend(topic, event, new EventHeaderPostProcessor("order-cre
 Unlike Kafka headers, JMS properties are broker-visible: usable in consumer selectors (`selector = "eventType = 'order-created'"`) and shown when browsing queues in the web console. Consumers read them with [`@Header("seq")`][Header] etc.
 
 <a id="quick-start"></a>
-## <span style="color:hsl(203,80%,58%)">4. 🚀 Quick start</span>
+## <span style="color:hsl(203,80%,58%)">4. 🚀 <a name="h-04-quick-start"><img src="images/icons/heading/README/04-quick-start.svg" height="36" align="middle" alt="Quick start"></a></span>
 
 Prerequisites: Java 27, Maven, Docker (for the ActiveMQ broker).
 
@@ -148,7 +149,7 @@ workerA consumed from=queue://Consumer.workers.VirtualTopic.orders seq=1 orderId
 ```
 
 <a id="api"></a>
-## <span style="color:hsl(340,80%,58%)">5. 🌐 API</span>
+## <span style="color:hsl(340,80%,58%)">5. 🌐 <a name="h-05-api"><img src="images/icons/heading/README/05-api.svg" height="36" align="middle" alt="API"></a></span>
 
 The publish endpoint returns `202 Accepted`:
 
@@ -168,7 +169,7 @@ The publish endpoint returns `202 Accepted`:
 Invalid payloads get `400`. The server generates `orderId` and the timestamp.
 
 <a id="topics-vs-queues-in-activemq"></a>
-## <span style="color:hsl(118,80%,58%)">6. 🧠 Topics vs Queues in ActiveMQ</span>
+## <span style="color:hsl(118,80%,58%)">6. 🧠 <a name="h-06-topics-vs-queues-in-activemq"><img src="images/icons/heading/README/06-topics-vs-queues-in-activemq.svg" height="36" align="middle" alt="Topics vs Queues in ActiveMQ"></a></span>
 
 The mental model behind every pattern below:
 
@@ -198,7 +199,7 @@ What this project runs:
 So one bulk message is copied **once** into the shared worker queue, and exactly one of the 6 consumers receives it. 100 published → ~50 workerA + ~50 workerB. (Separate `Consumer.workerA.*` / `Consumer.workerB.*` queues would instead give each group its own copy — see §10.)
 
 <a id="round-robin-demo-virtual-topic"></a>
-## <span style="color:hsl(255,80%,58%)">7. 🔁 Round-robin demo (virtual topic)</span>
+## <span style="color:hsl(255,80%,58%)">7. 🔁 <a name="h-07-round-robin-demo-virtual-topic"><img src="images/icons/heading/README/07-round-robin-demo-virtual-topic.svg" height="36" align="middle" alt="Round-robin demo (virtual topic)"></a></span>
 
 `POST /v1/events/orders/bulk?count=100` publishes a numbered burst of `OrderCreatedEvent`s to the **virtual topic** `VirtualTopic.orders`. The broker copies each message into the shared work queue, where the workerA and workerB listeners (3 competing consumers each) **compete** — the broker hands every message to exactly ONE of them, round-robin:
 
@@ -217,7 +218,7 @@ curl -X POST 'http://localhost:8080/v1/events/orders/bulk?count=100' \
 ```
 
 <a id="request-reply-jmsreplyto--jmscorrelationid"></a>
-## <span style="color:hsl(33,80%,58%)">8. 🤝 Request-reply (JMSReplyTo + JMSCorrelationID)</span>
+## <span style="color:hsl(33,80%,58%)">8. 🤝 <a name="h-08-request-reply-jmsreplyto-jmscorrelationid"><img src="images/icons/heading/README/08-request-reply-jmsreplyto-jmscorrelationid.svg" height="36" align="middle" alt="Request-reply (JMSReplyTo + JMSCorrelationID)"></a></span>
 
 Synchronous question over asynchronous messaging: `POST /v1/orders/quote` asks the consumer to price an order and waits for the answer.
 
@@ -251,7 +252,7 @@ curl -X POST http://localhost:8080/v1/orders/quote \
 ```
 
 <a id="durable-topic-subscription"></a>
-## <span style="color:hsl(170,80%,58%)">9. 📌 Durable topic subscription</span>
+## <span style="color:hsl(170,80%,58%)">9. 📌 <a name="h-09-durable-topic-subscription"><img src="images/icons/heading/README/09-durable-topic-subscription.svg" height="36" align="middle" alt="Durable topic subscription"></a></span>
 
 Plain topic subscribers miss whatever is published while they're offline. `DurableOrderListener` registers a **durable subscription** on the `VirtualTopic.orders` topic (identity = `clientId` `activemq-consumer` + subscription `orders-durable-sub`) — the broker stores missed events and replays them on reconnect.
 
@@ -273,7 +274,7 @@ Implementation note: a `clientId` must be set before the connection starts, whic
 Try it: stop the consumer → `POST /v1/events/orders/bulk?count=3` → start the consumer → watch 3 `DURABLE consumed ...` catch-up lines; the plain listener stays silent (verified on ActiveMQ 6.3.2).
 
 <a id="message-persistence"></a>
-## <span style="color:hsl(308,80%,58%)">10. 💾 Message persistence</span>
+## <span style="color:hsl(308,80%,58%)">10. 💾 <a name="h-10-message-persistence"><img src="images/icons/heading/README/10-message-persistence.svg" height="36" align="middle" alt="Message persistence"></a></span>
 
 Queued messages survive a broker restart — two halves make that true:
 
@@ -292,7 +293,7 @@ flowchart LR
 Verified live: consumer stopped → 5 events published (5 pending in each worker queue) → `docker restart activemq` → queues still hold 5+5 → consumer started → all delivered, including the durable subscription's 5 stored copies. Note the scope: **queues and durable subscriptions** persist; plain topic subscribers still only get what's published while they're connected.
 
 <a id="redelivery--per-queue-dlq"></a>
-## <span style="color:hsl(85,80%,58%)">11. ☠️ Redelivery + per-queue DLQ</span>
+## <span style="color:hsl(85,80%,58%)">11. ☠️ <a name="h-11-redelivery-per-queue-dlq"><img src="images/icons/heading/README/11-redelivery-per-queue-dlq.svg" height="36" align="middle" alt="Redelivery + per-queue DLQ"></a></span>
 
 What happens when a listener throws — demonstrated end-to-end:
 
@@ -320,7 +321,7 @@ curl -X POST 'http://localhost:8080/v1/events/orders/bulk?count=10' \
 Verified run (ActiveMQ 6.3.2, Sep 2026, `count=20` with the switch at 10): seq 10 and seq 20 each fail 4 times, at 0s, 0.5s, 1s and 2s, then `DLQ.Consumer.workers.VirtualTopic.orders` holds 2; the other 18 are processed normally.
 
 <a id="activemq-broker"></a>
-## <span style="color:hsl(223,80%,58%)">12. 🖥️ ActiveMQ broker</span>
+## <span style="color:hsl(223,80%,58%)">12. 🖥️ <a name="h-12-activemq-broker"><img src="images/icons/heading/README/12-activemq-broker.svg" height="36" align="middle" alt="ActiveMQ broker"></a></span>
 
 | Thing                 | Value                                                                                |
 |-----------------------|--------------------------------------------------------------------------------------|
@@ -347,7 +348,7 @@ What the compose file sets up around the 6.3 image:
 Watch the topics in the console under **Topics** — enqueued/dequeued counters move as you publish. Start the consumer first: topic messages are not retained for subscribers that aren't connected. Queues (worker, quote, DLQ) are browsable under **Queues**, message bodies included.
 
 <a id="configuration"></a>
-## <span style="color:hsl(0,80%,58%)">13. ⚙️ Configuration</span>
+## <span style="color:hsl(0,80%,58%)">13. ⚙️ <a name="h-13-configuration"><img src="images/icons/heading/README/13-configuration.svg" height="36" align="middle" alt="Configuration"></a></span>
 
 Overridable via env vars (12-factor style):
 
@@ -359,12 +360,12 @@ Overridable via env vars (12-factor style):
 Destination names live under `app.topics.*` / `app.queues.*`, worker concurrency under `app.listener.worker-concurrency`, and the DLQ demo switch under `app.listener.fail-seq-multiple` — all in each module's `application.yml`.
 
 <a id="insomnia"></a>
-## <span style="color:hsl(138,80%,58%)">14. 🤝 Insomnia</span>
+## <span style="color:hsl(138,80%,58%)">14. 🤝 <a name="h-14-insomnia"><img src="images/icons/heading/README/14-insomnia.svg" height="36" align="middle" alt="Insomnia"></a></span>
 
 Import `insomnia-collection.json` — one request per event type, the bulk burst, the quote request-reply, plus health checks for both modules.
 
 <a id="observability"></a>
-## <span style="color:hsl(275,80%,58%)">📊 Observability</span>
+## <span style="color:hsl(275,80%,58%)">📊 <a name="h-00-observability"><img src="images/icons/heading/README/00-observability.svg" height="36" align="middle" alt="Observability"></a></span>
 
 Actuator on both modules: `/actuator/health`, `/actuator/metrics`, `/actuator/prometheus`.
 
@@ -378,7 +379,7 @@ Reference half of this README — everything you need to reason about ActiveMQ C
 ---
 
 <a id="1-what-is-activemq"></a>
-## <span style="color:hsl(190,80%,58%)">1. 💡 What is ActiveMQ</span>
+## <span style="color:hsl(190,80%,58%)">1. 💡 <a name="h-01-what-is-activemq"><img src="images/icons/heading/README/01-what-is-activemq.svg" height="36" align="middle" alt="What is ActiveMQ"></a></span>
 
 ActiveMQ is a **message broker**: a server that sits between applications and moves messages from producers to consumers so the two sides never talk directly. Decoupling in three dimensions:
 
@@ -409,7 +410,7 @@ ActiveMQ implements **JMS** (Jakarta Messaging) — the Java standard API for me
 
 ---
 <a id="2-broker-architecture"></a>
-## <span style="color:hsl(328,80%,58%)">2. 🏗️ Broker architecture</span>
+## <span style="color:hsl(328,80%,58%)">2. 🏗️ <a name="h-02-broker-architecture"><img src="images/icons/heading/README/02-broker-architecture.svg" height="36" align="middle" alt="Broker architecture"></a></span>
 
 ```mermaid
 flowchart TB
@@ -455,7 +456,7 @@ Key pieces:
 ---
 
 <a id="3-destinations-queues"></a>
-## <span style="color:hsl(105,80%,58%)">3. 📦 Destinations: queues</span>
+## <span style="color:hsl(105,80%,58%)">3. 📦 <a name="h-03-destinations-queues"><img src="images/icons/heading/README/03-destinations-queues.svg" height="36" align="middle" alt="Destinations: queues"></a></span>
 
 **Point-to-point.** Each message is delivered to **exactly one** consumer, no matter how many are attached. Undelivered messages wait — minutes or days — until someone consumes or they expire.
 
@@ -479,7 +480,7 @@ Use for: task distribution, order processing, anything where each unit of work m
 ---
 
 <a id="4-destinations-topics"></a>
-## <span style="color:hsl(243,80%,58%)">4. 📣 Destinations: topics</span>
+## <span style="color:hsl(243,80%,58%)">4. 📣 <a name="h-04-destinations-topics"><img src="images/icons/heading/README/04-destinations-topics.svg" height="36" align="middle" alt="Destinations: topics"></a></span>
 
 **Publish/subscribe.** Each message is delivered to **every** subscriber that is connected at publish time. Subscribers do not compete — they each get a full copy.
 
@@ -518,7 +519,7 @@ flowchart TB
 ---
 
 <a id="5-anatomy-of-a-message"></a>
-## <span style="color:hsl(20,80%,58%)">5. ✉️ Anatomy of a message</span>
+## <span style="color:hsl(20,80%,58%)">5. ✉️ <a name="h-05-anatomy-of-a-message"><img src="images/icons/heading/README/05-anatomy-of-a-message.svg" height="36" align="middle" alt="Anatomy of a message"></a></span>
 
 ```mermaid
 flowchart TB
@@ -553,7 +554,7 @@ Details worth knowing:
 ---
 
 <a id="6-message-consumption-prefetch-and-dispatch"></a>
-## <span style="color:hsl(158,80%,58%)">6. ⚡ Message consumption: prefetch and dispatch</span>
+## <span style="color:hsl(158,80%,58%)">6. ⚡ <a name="h-06-message-consumption-prefetch-and-dispatch"><img src="images/icons/heading/README/06-message-consumption-prefetch-and-dispatch.svg" height="36" align="middle" alt="Message consumption: prefetch and dispatch"></a></span>
 
 ActiveMQ **pushes** messages to consumers (unlike Kafka's pull). To keep pipelines full, it pushes ahead of consumption — the **prefetch buffer**.
 
@@ -578,7 +579,7 @@ sequenceDiagram
 ---
 
 <a id="7-acknowledgement-modes-and-transactions"></a>
-## <span style="color:hsl(295,80%,58%)">7. ✅ Acknowledgement modes and transactions</span>
+## <span style="color:hsl(295,80%,58%)">7. ✅ <a name="h-07-acknowledgement-modes-and-transactions"><img src="images/icons/heading/README/07-acknowledgement-modes-and-transactions.svg" height="36" align="middle" alt="Acknowledgement modes and transactions"></a></span>
 
 A message is only *gone* from the broker when acknowledged. Who acks, and when, defines your delivery guarantee:
 
@@ -606,7 +607,7 @@ This project runs with Boot's default: no transaction manager and `spring.jms.li
 ---
 
 <a id="8-competing-consumers-and-round-robin"></a>
-## <span style="color:hsl(73,80%,58%)">8. 🔁 Competing consumers and round-robin</span>
+## <span style="color:hsl(73,80%,58%)">8. 🔁 <a name="h-08-competing-consumers-and-round-robin"><img src="images/icons/heading/README/08-competing-consumers-and-round-robin.svg" height="36" align="middle" alt="Competing consumers and round-robin"></a></span>
 
 The scaling pattern this project demos with the bulk endpoint. N consumers on one queue; the broker distributes messages among them — with equal prefetch and processing speed, effectively **round-robin**.
 
@@ -628,7 +629,7 @@ Measured in this project (20-message burst over six consumers, workerA and worke
 ---
 
 <a id="9-durable-subscriptions"></a>
-## <span style="color:hsl(210,80%,58%)">9. 📌 Durable subscriptions</span>
+## <span style="color:hsl(210,80%,58%)">9. 📌 <a name="h-09-durable-subscriptions"><img src="images/icons/heading/README/09-durable-subscriptions.svg" height="36" align="middle" alt="Durable subscriptions"></a></span>
 
 Plain topic subscribers miss messages published while they're offline. A **durable subscription** makes the broker remember the subscriber and buffer what it missed.
 
@@ -653,7 +654,7 @@ sequenceDiagram
 ---
 
 <a id="10-virtual-topics"></a>
-## <span style="color:hsl(348,80%,58%)">10. 🪄 Virtual topics</span>
+## <span style="color:hsl(348,80%,58%)">10. 🪄 <a name="h-10-virtual-topics"><img src="images/icons/heading/README/10-virtual-topics.svg" height="36" align="middle" alt="Virtual topics"></a></span>
 
 The best of both worlds and the core trick of this project's round-robin demo. Publish **once** to a topic; consume from **queues**.
 
@@ -694,7 +695,7 @@ Gotchas:
 ---
 
 <a id="11-persistence-kahadb"></a>
-## <span style="color:hsl(125,80%,58%)">11. 💾 Persistence: KahaDB</span>
+## <span style="color:hsl(125,80%,58%)">11. 💾 <a name="h-11-persistence-kahadb"><img src="images/icons/heading/README/11-persistence-kahadb.svg" height="36" align="middle" alt="Persistence: KahaDB"></a></span>
 
 Where persistent messages live between arrival and ack. KahaDB is a **write-ahead journal + index**, purpose-built for messaging (append-heavy, delete-on-ack).
 
@@ -725,7 +726,7 @@ flowchart LR
 ---
 
 <a id="12-redelivery-and-dead-letter-queues"></a>
-## <span style="color:hsl(263,80%,58%)">12. ☠️ Redelivery and dead-letter queues</span>
+## <span style="color:hsl(263,80%,58%)">12. ☠️ <a name="h-12-redelivery-and-dead-letter-queues"><img src="images/icons/heading/README/12-redelivery-and-dead-letter-queues.svg" height="36" align="middle" alt="Redelivery and dead-letter queues"></a></span>
 
 When a listener throws, the message is redelivered; when it keeps failing, it's parked in a **dead-letter queue** instead of poisoning the consumer forever.
 
@@ -745,7 +746,7 @@ flowchart LR
 ---
 
 <a id="13-selectors-exclusive-consumers-message-groups"></a>
-## <span style="color:hsl(40,80%,58%)">13. 🎯 Selectors, exclusive consumers, message groups</span>
+## <span style="color:hsl(40,80%,58%)">13. 🎯 <a name="h-13-selectors-exclusive-consumers-message-groups"><img src="images/icons/heading/README/13-selectors-exclusive-consumers-message-groups.svg" height="36" align="middle" alt="Selectors, exclusive consumers, message groups"></a></span>
 
 Three routing refinements, all consumer-side:
 
@@ -784,7 +785,7 @@ Per-order strict ordering **and** horizontal scaling — same idea as Kafka part
 ---
 
 <a id="14-scheduled-and-delayed-delivery"></a>
-## <span style="color:hsl(178,80%,58%)">14. ⏰ Scheduled and delayed delivery</span>
+## <span style="color:hsl(178,80%,58%)">14. ⏰ <a name="h-14-scheduled-and-delayed-delivery"><img src="images/icons/heading/README/14-scheduled-and-delayed-delivery.svg" height="36" align="middle" alt="Scheduled and delayed delivery"></a></span>
 
 Broker-side timer (enable with `schedulerSupport="true"`). Producer stamps delay properties; broker holds the message and enqueues at the right moment.
 
@@ -811,7 +812,7 @@ Use for: retry-with-backoff queues, reminder events, SLA timers. (The console's 
 ---
 
 <a id="15-memory-limits-and-flow-control"></a>
-## <span style="color:hsl(315,80%,58%)">15. 🚦 Memory limits and flow control</span>
+## <span style="color:hsl(315,80%,58%)">15. 🚦 <a name="h-15-memory-limits-and-flow-control"><img src="images/icons/heading/README/15-memory-limits-and-flow-control.svg" height="36" align="middle" alt="Memory limits and flow control"></a></span>
 
 The broker protects itself from fast producers + slow consumers with a hierarchy of limits:
 
@@ -834,7 +835,7 @@ flowchart TB
 ---
 
 <a id="16-high-availability-and-networks-of-brokers"></a>
-## <span style="color:hsl(93,80%,58%)">16. 🛡️ High availability and networks of brokers</span>
+## <span style="color:hsl(93,80%,58%)">16. 🛡️ <a name="h-16-high-availability-and-networks-of-brokers"><img src="images/icons/heading/README/16-high-availability-and-networks-of-brokers.svg" height="36" align="middle" alt="High availability and networks of brokers"></a></span>
 
 **Master/slave (shared store)** — the classic HA pair. Both brokers point at the same KahaDB; whoever holds the file lock is master, the other waits. Clients use a failover URL and reconnect automatically.
 
@@ -868,7 +869,7 @@ Rule of thumb: messages flow **toward demand** — a broker only forwards a queu
 ---
 
 <a id="17-spring-boot-integration-model"></a>
-## <span style="color:hsl(230,80%,58%)">17. 🌱 Spring Boot integration model</span>
+## <span style="color:hsl(230,80%,58%)">17. 🌱 <a name="h-17-spring-boot-integration-model"><img src="images/icons/heading/README/17-spring-boot-integration-model.svg" height="36" align="middle" alt="Spring Boot integration model"></a></span>
 
 What `spring-boot-starter-activemq` wires for you, and how the pieces in this repo connect:
 
@@ -898,7 +899,7 @@ flowchart TB
 ---
 
 <a id="18-monitoring-console-jmx-advisory-topics"></a>
-## <span style="color:hsl(8,80%,58%)">18. 📊 Monitoring: console, JMX, advisory topics</span>
+## <span style="color:hsl(8,80%,58%)">18. 📊 <a name="h-18-monitoring-console-jmx-advisory-topics"><img src="images/icons/heading/README/18-monitoring-console-jmx-advisory-topics.svg" height="36" align="middle" alt="Monitoring: console, JMX, advisory topics"></a></span>
 
 **Web console** (`:8161/admin`) — Queues (pending/enqueued/dequeued, browse bodies, purge, move), Topics (counters only), Subscribers (durable subs), Connections, Scheduled, Send (inject test messages by hand).
 
@@ -923,7 +924,7 @@ flowchart LR
 ---
 
 <a id="19-activemq-vs-kafka-vs-rabbitmq"></a>
-## <span style="color:hsl(145,80%,58%)">19. ⚖️ ActiveMQ vs Kafka vs RabbitMQ</span>
+## <span style="color:hsl(145,80%,58%)">19. ⚖️ <a name="h-19-activemq-vs-kafka-vs-rabbitmq"><img src="images/icons/heading/README/19-activemq-vs-kafka-vs-rabbitmq.svg" height="36" align="middle" alt="ActiveMQ vs Kafka vs RabbitMQ"></a></span>
 
 |                        | ActiveMQ Classic                          | Kafka                                                    | RabbitMQ                         |
 |------------------------|-------------------------------------------|----------------------------------------------------------|----------------------------------|
@@ -943,7 +944,7 @@ The virtual-topic pattern in this repo is ActiveMQ speaking Kafka's dialect: `Vi
 ---
 
 <a id="20-how-this-project-maps-to-all-of-the-above"></a>
-## <span style="color:hsl(283,80%,58%)">20. 🗺️ How this project maps to all of the above</span>
+## <span style="color:hsl(283,80%,58%)">20. 🗺️ <a name="h-20-how-this-project-maps-to-all-of-the-above"><img src="images/icons/heading/README/20-how-this-project-maps-to-all-of-the-above.svg" height="36" align="middle" alt="How this project maps to all of the above"></a></span>
 
 | Concept (section)               | Where it lives in this repo                                                                                      |
 |---------------------------------|------------------------------------------------------------------------------------------------------------------|
