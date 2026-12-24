@@ -48,9 +48,9 @@ public class QueueJmsConfig {
         template.setReceiveTimeout(REQUEST_TIMEOUT_MS);   // give up if no responder answers in time
         template.setExplicitQosEnabled(true);
         template.setDeliveryPersistent(true);
-        // Expire the request together with the wait: an answer that comes later goes to a temporary
-        // reply queue the requester has already deleted, so the responder's reply fails and the
-        // request ends up redelivered and dead-lettered instead of simply being dropped.
+        // Expire the request together with the wait. Otherwise a responder that starts later still
+        // handles it, and its reply fails: the requester has already deleted the temporary reply queue.
+        // The broker moves an expired request to DLQ.orders.quote.queue without delivering it.
         template.setTimeToLive(REQUEST_TIMEOUT_MS);
         return template;
     }

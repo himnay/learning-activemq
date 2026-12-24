@@ -15,7 +15,7 @@ info:
 
     Every outgoing event also carries the JMS properties `messageId`,
     `eventType`, `source` and `publishedAtEpochMs` (see
-    `EventHeaderPostProcessor`), plus `seq` for bulk publishes.
+    `EventHeaderPostProcessor`), plus `seq`, its number within the burst.
 
 # OpenAPI webhooks model the push direction: the broker delivering an event
 # to a subscriber is described like an outgoing call with the event as body.
@@ -25,8 +25,8 @@ webhooks:
       summary: OrderCreatedEvent delivered to a subscriber
       description: >
         Published to VirtualTopic.orders. Received by the plain and durable
-        topic subscribers and, as broker copies, by the
-        Consumer.workerA/workerB.VirtualTopic.orders queues.
+        topic subscribers and, as one broker copy, by the
+        Consumer.workers.VirtualTopic.orders queue that both workers share.
       requestBody:
         required: true
         content:

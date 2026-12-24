@@ -30,6 +30,9 @@ public class JmsEventConverterConfig {
                 "order-created", OrderCreatedEvent.class,
                 "order-quote-request", OrderQuoteRequest.class,
                 "order-quote-reply", OrderQuoteReply.class));
+        // A type id that is not in the map would be loaded as a class name, so whoever can send
+        // a message could pick the class. An empty list trusts no package: only the three ids work.
+        converter.setTrustedPackages();
         return converter;
     }
 }

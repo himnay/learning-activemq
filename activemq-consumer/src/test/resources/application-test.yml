@@ -2,3 +2,7 @@ spring:
   activemq:
     # in-JVM broker — no docker-compose broker needed to run these tests
     broker-url: vm://consumer-it-broker?broker.persistent=false&create=true
+
+app:
+  listener:
+    fail-seq-multiple: 10   # a message with seq 10 always fails; the other tests send no seq

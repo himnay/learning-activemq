@@ -27,6 +27,11 @@ services:
       ACTIVEMQ_CONNECTION_PASSWORD: admin
       ACTIVEMQ_WEB_USER: admin
       ACTIVEMQ_WEB_PASSWORD: admin
+      # By default the process id file is in the data volume and survives a restart. The start
+      # script then mistakes one of its own processes for a running broker ("already running").
+      ACTIVEMQ_PIDFILE: /tmp/activemq.pid
+    tmpfs:
+      - /tmp   # emptied at every start
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/61616' || exit 1"]
       interval: 10s

@@ -16,7 +16,7 @@
       "_type": "request_group",
       "parentId": "wrk_learning_activemq",
       "name": "Publisher — REST API (port 8080)",
-      "description": "Publishes typed order events to orders.topic and VirtualTopic.orders"
+      "description": "Publishes order events to VirtualTopic.orders and requests quotes over orders.quote.queue"
     },
 
     {

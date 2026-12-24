@@ -1,54 +1,61 @@
 package com.learnactivemq.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.mockingDetails;
 
+import com.learnactivemq.common.config.JmsEventConverterConfig;
 import com.learnactivemq.common.event.OrderCreatedEvent;
 import com.learnactivemq.common.event.OrderQuoteReply;
 import com.learnactivemq.common.event.OrderQuoteRequest;
 import com.learnactivemq.consumer.config.QueueListenerConfig;
+import com.learnactivemq.consumer.listener.DurableOrderListener;
+import com.learnactivemq.consumer.listener.OrderCreatedEventListeners;
+import com.learnactivemq.consumer.listener.OrderWorkerListeners;
 import com.learnactivemq.consumer.support.FixtureLoader;
 import jakarta.jms.ConnectionFactory;
 import jakarta.jms.Message;
+import jakarta.jms.TextMessage;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.apache.activemq.ActiveMQConnectionFactory;
 import org.apache.activemq.RedeliveryPolicy;
+import org.apache.activemq.command.ActiveMQTextMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
-import org.springframework.jms.annotation.EnableJms;
-import org.springframework.jms.annotation.JmsListener;
 import org.springframework.jms.config.JmsListenerEndpointRegistry;
 import org.springframework.jms.core.JmsTemplate;
 import org.springframework.jms.listener.DefaultMessageListenerContainer;
+import org.springframework.jms.support.converter.MessageConversionException;
 import org.springframework.jms.support.converter.MessageConverter;
-import org.springframework.stereotype.Component;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Publishes multiple messages (loaded from fixtures/order-messages-*.json) at
- * an in-JVM ActiveMQ broker and asserts the real listener beans in this
- * Spring context (OrderCreatedEventListeners, OrderWorkerListeners,
- * DurableOrderListener, QuoteRequestListener) actually process them —
- * OrderCreatedEvent fan-out is proven with an independent topic probe,
- * request-reply is proven against the real QuoteRequestListener's reply,
- * for both the approved (positive) and rejected (negative) quote fixtures.
+ * Sends messages (loaded from fixtures/order-messages-*.json) through an in-JVM
+ * ActiveMQ broker to the app's real listeners. The order listeners only log, so
+ * they are wrapped in Mockito spies that record each call; the quote listener is
+ * checked through its replies.
  */
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(OrderMessagingIntegrationTest.TestSupportConfig.class)
 class OrderMessagingIntegrationTest {
+
+    /** The in-JVM broker has no broker/activemq.xml, so dead letters go to ActiveMQ's default queue. */
+    private static final String DEFAULT_DLQ = "ActiveMQ.DLQ";
 
     @Autowired
     private JmsTemplate jmsTemplate;
@@ -63,8 +70,14 @@ class OrderMessagingIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Autowired
-    private OrderCreatedTopicProbe topicProbe;
+    @MockitoSpyBean
+    private OrderCreatedEventListeners plainListener;
+
+    @MockitoSpyBean
+    private DurableOrderListener durableListener;
+
+    @MockitoSpyBean
+    private OrderWorkerListeners workerListeners;
 
     @Autowired
     private JmsListenerEndpointRegistry listenerRegistry;
@@ -82,22 +95,62 @@ class OrderMessagingIntegrationTest {
     void loadFixtures() {
         positiveFixtures = new FixtureLoader(objectMapper, "fixtures/order-messages-positive.json");
         negativeFixtures = new FixtureLoader(objectMapper, "fixtures/order-messages-negative.json");
-        topicProbe.received.clear();
     }
 
     @Test
-    void publishedOrderCreatedEvents_areFannedOutToTopicSubscribers() {
-        List<OrderCreatedEvent> events = positiveFixtures.ofType("order-created", OrderCreatedEvent.class);
-        assertThat(events).isNotEmpty();
+    void everyOrderReachesBothTopicSubscribersAndExactlyOneWorker() {
+        List<OrderCreatedEvent> events = orderEvents();
 
         events.forEach(event -> jmsTemplate.convertAndSend(virtualOrdersTopic, event));
 
-        await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(topicProbe.received).hasSize(events.size()));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            assertThat(eventsReceivedBy(plainListener)).containsExactlyInAnyOrderElementsOf(events);
+            assertThat(eventsReceivedBy(durableListener)).containsExactlyInAnyOrderElementsOf(events);
+            assertThat(eventsReceivedBy(workerListeners)).containsExactlyInAnyOrderElementsOf(events);
+        });
+    }
 
-        assertThat(topicProbe.received)
-                .extracting(OrderCreatedEvent::orderId)
-                .containsExactlyInAnyOrderElementsOf(events.stream().map(OrderCreatedEvent::orderId).toList());
+    @Test
+    void durableSubscriberCatchesUpOnOrdersPublishedWhileItWasOffline() {
+        List<OrderCreatedEvent> events = orderEvents();
+        DefaultMessageListenerContainer durable = durableContainer();
+
+        durable.shutdown();   // closes the connection; the subscription stays on the broker
+        events.forEach(event -> jmsTemplate.convertAndSend(virtualOrdersTopic, event));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(eventsReceivedBy(plainListener)).hasSize(events.size()));
+        assertThat(eventsReceivedBy(durableListener)).isEmpty();
+
+        durable.initialize();
+        durable.start();
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(eventsReceivedBy(durableListener)).containsExactlyElementsOf(events));
+    }
+
+    @Test
+    void failingOrder_isTriedFourTimesThenDeadLettered() throws Exception {
+        OrderCreatedEvent event = orderEvents().getFirst();
+
+        jmsTemplate.convertAndSend(virtualOrdersTopic, event, message -> {
+            message.setIntProperty("seq", 10);
+            return message;
+        });
+
+        Message deadLetter = queueJmsTemplate.receive(DEFAULT_DLQ);
+        assertThat(deadLetter).as("dead-lettered message").isNotNull();
+        assertThat(messageConverter.fromMessage(deadLetter)).isEqualTo(event);
+        assertThat(eventsReceivedBy(workerListeners)).containsExactly(event, event, event, event);
+    }
+
+    @Test
+    void messageNamingAClassInsteadOfATypeId_isRefused() throws Exception {
+        TextMessage message = new ActiveMQTextMessage();
+        message.setStringProperty(JmsEventConverterConfig.TYPE_ID_PROPERTY, "java.util.HashMap");
+        message.setText("{}");
+
+        assertThatThrownBy(() -> messageConverter.fromMessage(message))
+                .isInstanceOf(MessageConversionException.class)
+                .hasMessageContaining("not in the trusted packages");
     }
 
     @Test
@@ -116,18 +169,36 @@ class OrderMessagingIntegrationTest {
 
     @Test
     void durableSubscriber_usesItsOwnClientIdAndTheAppRedeliveryPolicy() {
-        DefaultMessageListenerContainer durable = listenerRegistry.getListenerContainers().stream()
-                .map(DefaultMessageListenerContainer.class::cast)
-                .filter(DefaultMessageListenerContainer::isSubscriptionDurable)
-                .findFirst().orElseThrow();
+        DefaultMessageListenerContainer durable = durableContainer();
 
         assertThat(durable.getClientId()).isEqualTo(QueueListenerConfig.DURABLE_CLIENT_ID);
         assertThat(durable.isRunning()).isTrue();
-        // the private (non-bean) connection factory must still get RedeliveryConfig's customizer
         RedeliveryPolicy policy = ((ActiveMQConnectionFactory) durable.getConnectionFactory()).getRedeliveryPolicy();
         assertThat(policy.getMaximumRedeliveries()).isEqualTo(3);
         assertThat(policy.getInitialRedeliveryDelay()).isEqualTo(500);
         assertThat(policy.isUseExponentialBackOff()).isTrue();
+    }
+
+    private List<OrderCreatedEvent> orderEvents() {
+        List<OrderCreatedEvent> events = positiveFixtures.ofType("order-created", OrderCreatedEvent.class);
+        assertThat(events).isNotEmpty();
+        return events;
+    }
+
+    private DefaultMessageListenerContainer durableContainer() {
+        return listenerRegistry.getListenerContainers().stream()
+                .map(DefaultMessageListenerContainer.class::cast)
+                .filter(DefaultMessageListenerContainer::isSubscriptionDurable)
+                .findFirst().orElseThrow();
+    }
+
+    /** The event argument of every call the listener has received in this test. */
+    private static List<OrderCreatedEvent> eventsReceivedBy(Object listenerSpy) {
+        return mockingDetails(listenerSpy).getInvocations().stream()
+                .map(invocation -> invocation.<Object>getArgument(0))
+                .filter(OrderCreatedEvent.class::isInstance)
+                .map(OrderCreatedEvent.class::cast)
+                .toList();
     }
 
     private void assertQuoteReplies(List<OrderQuoteRequest> requests, boolean expectedApproved) throws Exception {
@@ -152,24 +223,8 @@ class OrderMessagingIntegrationTest {
         }
     }
 
-    /** Collects OrderCreatedEvents seen on the virtual topic, independent of the app's own listeners. */
-    @Component
-    static class OrderCreatedTopicProbe {
-        private final List<OrderCreatedEvent> received = new CopyOnWriteArrayList<>();
-
-        @JmsListener(destination = "${app.topics.virtual-orders}")
-        public void onEvent(OrderCreatedEvent event) {
-            received.add(event);
-        }
-    }
-
-    @EnableJms
+    @TestConfiguration
     static class TestSupportConfig {
-
-        @Bean
-        OrderCreatedTopicProbe orderCreatedTopicProbe() {
-            return new OrderCreatedTopicProbe();
-        }
 
         /**
          * Defining any JmsTemplate bean switches off Boot's auto-configured one

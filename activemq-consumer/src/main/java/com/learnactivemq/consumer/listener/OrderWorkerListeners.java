@@ -11,15 +11,15 @@ import org.springframework.stereotype.Component;
 
 /**
  * Round-robin demo. The publisher sends bulk orders to the VirtualTopic.orders
- * topic; the broker mirrors every message into each Consumer.*.VirtualTopic.orders
- * queue (fan-out), and inside a queue the 3 competing consumers (queueListenerFactory
- * concurrency) receive messages round-robin — watch the seq/thread in the log.
+ * topic, and the broker copies every message into the queue
+ * Consumer.workers.VirtualTopic.orders. Both listeners read that one queue with
+ * 3 consumers each, so 6 consumers compete and each message is handled once —
+ * watch the seq/thread in the log.
  *
  * DLQ demo: with app.listener.fail-seq-multiple > 0, whichever worker receives a
- * seq divisible by it throws — the message is redelivered per RedeliveryConfig's
- * backoff schedule, then dead-lettered to DLQ.Consumer.workers.VirtualTopic.orders.
- * (Both workers must apply the switch: they share one queue, so round-robin would
- * otherwise route every even seq to workerB and the demo would never fire.)
+ * seq divisible by it throws. The message is redelivered on RedeliveryConfig's
+ * schedule, then dead-lettered to DLQ.Consumer.workers.VirtualTopic.orders.
+ * (Both workers apply the switch, because either of them can receive the message.)
  */
 @Slf4j
 @Component
