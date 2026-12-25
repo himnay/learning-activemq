@@ -112,6 +112,22 @@ Both topic subscribers got the order, but only one of the two workers did. Secti
 
 `insomnia-collection.json` holds the same requests for [Insomnia](https://insomnia.rest), plus a health check for each application.
 
+<a id="logs-in-splunk"></a>
+### <span style="color:hsl(100,80%,45%)">Logs in Splunk</span>
+
+Every application writes its log to the console as text, and as JSON to its own file in the folder `logs`, for example `logs/activemq-consumer.log`. Splunk can collect these files and make them searchable. The code doesn't know about Splunk.
+
+Splunk starts only when you accept its [General Terms](https://www.splunk.com/en_us/legal/splunk-general-terms.html). If you do, copy `.env.example` to `.env` and remove the `#` before the two settings. Then:
+
+```bash
+docker compose up -d splunk        # the first start takes a minute or two
+docker compose rm -sfv splunk      # stop it and delete what it has collected
+```
+
+Open http://localhost:8000 (`admin` / `observability`), choose "Search & Reporting" and search for `index=services`, or for one application with `index=services service=activemq-consumer`. `index=services level=ERROR` shows only the errors.
+
+Splunk reads the folder `logs` of this repo. `mvn spring-boot:run` always writes there; in all other cases, start the applications in the main folder of the repo, or set `LOG_DIR`. All `learning-*` projects use port 8000 for Splunk, so run it for one project at a time. [learning-observability](https://github.com/himnay/learning-observability#9-logs-in-splunk) explains how it works, and how it is done in production.
+
 ---
 
 <a id="what-is-a-message-broker"></a>

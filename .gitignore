@@ -4,3 +4,8 @@ target/
 .vscode/
 .DS_Store
 *.log
+
+# logs of the applications, and the accepted Splunk terms
+**/logs/*
+!/logs/.gitkeep
+/.env

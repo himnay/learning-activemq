@@ -32,3 +32,13 @@ management:
   endpoint:
     health:
       show-details: always
+
+logging:
+  file:
+    name: ${LOG_DIR:logs}/${spring.application.name}.log
+  structured:
+    format:
+      file: logstash   # JSON in the file, for Splunk; the console keeps normal text
+    json:
+      add:
+        service: ${spring.application.name}   # to search by application in Splunk
