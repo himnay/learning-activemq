@@ -49,7 +49,7 @@ This page explains each idea once, first in general and then in this project's c
 
 Two applications talk to each other only through the broker:
 
-<img src="images/diagrams/readme-01-what-does-the-project-do.jpg" width="658" alt="What does the project do?">
+<img src="images/diagrams/readme-01-what-does-the-project-do.jpg" width="667" alt="What does the project do?">
 
 | Module               | Port | What it does                                                                                        |
 |----------------------|------|-----------------------------------------------------------------------------------------------------|
@@ -463,7 +463,7 @@ You can also limit the memory of a single destination. When a limit is reached, 
 
 **For availability,** two brokers share one KahaDB directory. The first to lock it is active, and the other waits for the lock. Clients list both addresses, `failover:(tcp://b1:61616,tcp://b2:61616)`, and reconnect by themselves.
 
-<img src="images/diagrams/readme-11-more-than-one-broker.jpg" width="792" alt="More than one broker">
+<img src="images/diagrams/readme-11-more-than-one-broker.jpg" width="1000" alt="More than one broker">
 
 **For scale or distance,** brokers can be connected into a *network of brokers*. A broker passes messages on to another only when that one has consumers for them.
 

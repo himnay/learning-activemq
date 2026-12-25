@@ -1,5 +1,5 @@
 flowchart LR
-    client["client"] --> m["broker 1<br/>active, holds the lock"]
-    client -.->|"after a failover"| s["broker 2<br/>waits for the lock"]
-    m --> disk[("shared KahaDB")]
+    client["client"] -->|"1"| m["broker 1<br/>active, holds the lock"]
+    client -.->|"3. after a failover"| s["broker 2<br/>waits for the lock"]
+    m -->|"2"| disk[("shared KahaDB")]
     s -.-> disk

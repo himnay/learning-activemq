@@ -1,9 +1,9 @@
 flowchart TD
-    client[REST client] -->|"POST /v1/events/orders/bulk"| pub[activemq-publisher :8080]
-    client -->|"POST /v1/orders/quote"| pub
-    pub -->|"order events"| vt((VirtualTopic.orders))
-    vt -->|"plain + durable subscriber"| con[activemq-consumer :8081]
-    vt -->|"copy"| wq[["Consumer.workers.<br/>VirtualTopic.orders"]]
-    wq -->|"workerA + workerB"| con
-    pub <-->|"request and reply"| qq[[orders.quote.queue]]
-    qq <--> con
+    client[REST client] -->|"1. POST /v1/events/orders/bulk"| pub[activemq-publisher :8080]
+    client -->|"1. POST /v1/orders/quote"| pub
+    pub -->|"2. order events"| vt((VirtualTopic.orders))
+    vt -->|"3. plain + durable subscriber"| con[activemq-consumer :8081]
+    vt -->|"3. copy"| wq[["Consumer.workers.<br/>VirtualTopic.orders"]]
+    wq -->|"4. workerA + workerB"| con
+    pub <-->|"2. request and reply"| qq[[orders.quote.queue]]
+    qq <-->|"3"| con
