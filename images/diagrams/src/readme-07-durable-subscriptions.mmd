@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant P as Publisher
+    participant B as Broker
+    participant D as DurableOrderListener
+    D->>B: subscribe as activemq-consumer / orders-durable-sub
+    D--xB: consumer stops
+    P->>B: 5 orders
+    Note over B: kept for this subscription
+    D->>B: consumer starts with the same two names
+    B->>D: the 5 orders

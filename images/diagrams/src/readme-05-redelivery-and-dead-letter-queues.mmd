@@ -1,0 +1,6 @@
+flowchart LR
+    q[["Consumer.workers.<br/>VirtualTopic.orders"]] --> l[worker]
+    l -->|"returns"| ok["commit: message is gone"]
+    l -->|"throws"| rb["rollback"]
+    rb -->|"attempts 1 to 3:<br/>wait 0.5s, 1s, 2s"| l
+    rb -->|"attempt 4"| dlq[["DLQ.Consumer.workers.<br/>VirtualTopic.orders"]]

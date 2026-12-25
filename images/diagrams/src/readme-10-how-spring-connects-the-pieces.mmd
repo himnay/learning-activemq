@@ -1,0 +1,11 @@
+flowchart LR
+    subgraph publisher["Publisher"]
+        svc[EventPublisherService] --> jt[JmsTemplate]
+        qs[QuoteService] --> qjt[queueJmsTemplate]
+    end
+    subgraph consumer["Consumer"]
+        lc["Listener containers"] --> ann["@JmsListener methods"]
+    end
+    jt --> broker((ActiveMQ))
+    qjt --> broker
+    broker --> lc

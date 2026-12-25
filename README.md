@@ -49,17 +49,7 @@ This page explains each idea once, first in general and then in this project's c
 
 Two applications talk to each other only through the broker:
 
-```mermaid
-flowchart LR
-    client[REST client] -->|"POST /v1/events/orders/bulk"| pub[activemq-publisher :8080]
-    client -->|"POST /v1/orders/quote"| pub
-    pub -->|"order events"| vt((VirtualTopic.orders))
-    vt -->|"plain + durable subscriber"| con[activemq-consumer :8081]
-    vt -->|"copy"| wq[["Consumer.workers.<br/>VirtualTopic.orders"]]
-    wq -->|"workerA + workerB"| con
-    pub <-->|"request and reply"| qq[[orders.quote.queue]]
-    qq <--> con
-```
+<img src="images/diagrams/readme-01-what-does-the-project-do.jpg" width="658" alt="What does the project do?">
 
 | Module               | Port | What it does                                                                                        |
 |----------------------|------|-----------------------------------------------------------------------------------------------------|
@@ -148,17 +138,7 @@ Two products share the name. This project uses **ActiveMQ Classic**, the origina
 
 A producer sends to a named **destination**, and there are two kinds. A **queue** divides work: each message goes to one consumer. A **topic** broadcasts news: each message goes to every subscriber.
 
-```mermaid
-flowchart LR
-    subgraph queue["Queue: divide the work"]
-        q[["queue"]] -->|m1| qc1[consumer 1]
-        q -->|m2| qc2[consumer 2]
-    end
-    subgraph topic["Topic: broadcast the news"]
-        t(("topic")) -->|"m1, m2"| tc1[subscriber 1]
-        t -->|"m1, m2"| tc2[subscriber 2]
-    end
-```
+<img src="images/diagrams/readme-02-queues-and-topics.jpg" width="551" alt="Queues and topics">
 
 |                          | Queue                                        | Topic                                                                       |
 |--------------------------|----------------------------------------------|-----------------------------------------------------------------------------|
@@ -234,16 +214,7 @@ Suppose billing and shipping both need every order, and each runs three instance
 
 A **virtual topic** combines them. You publish once to a topic, and the broker copies the message into one queue per group of consumers. Inside a group, the consumers share the work of their queue.
 
-```mermaid
-flowchart LR
-    p[Publisher] -->|"1 message"| vt((VirtualTopic.orders))
-    vt -->|copy| qa[["Consumer.billing.<br/>VirtualTopic.orders"]]
-    vt -->|copy| qb[["Consumer.shipping.<br/>VirtualTopic.orders"]]
-    qa --> a1[billing 1]
-    qa --> a2[billing 2]
-    qb --> b1[shipping 1]
-    qb --> b2[shipping 2]
-```
+<img src="images/diagrams/readme-03-virtual-topics-broadcast-and-share-the-work.jpg" width="1000" alt="Virtual topics: broadcast and share the work">
 
 The names do all the work, so the broker needs no configuration:
 
@@ -267,17 +238,7 @@ Three things to know about group queues:
 
 ActiveMQ pushes messages to consumers instead of waiting to be asked. To avoid a pause after every message, it sends several ahead, and the consumer keeps them in memory. How many may be on their way is the **prefetch** limit: by default 1000 for a queue, 100 for a durable subscription and 32,767 for a plain topic subscriber.
 
-```mermaid
-sequenceDiagram
-    participant B as Broker
-    participant C as Consumer (prefetch 3)
-    B->>C: m1, m2, m3
-    Note over C: works on m1, m2 and m3 wait in memory
-    C->>B: ack m1
-    B->>C: m4
-    C->>B: ack m2
-    B->>C: m5
-```
+<img src="images/diagrams/readme-04-prefetch-concurrency-and-message-order.jpg" width="623" alt="Prefetch, concurrency and message order">
 
 A large prefetch is fast. The price is that a waiting message is reserved for its consumer, even if another one is idle. For slow tasks use a prefetch of 1, set in the broker URL: `tcp://localhost:61616?jms.prefetchPolicy.queuePrefetch=1`.
 
@@ -331,14 +292,7 @@ The transaction covers everything done through that session. The quote responder
 
 After a rollback the message is delivered again. That helps when the cause was temporary, such as a database that was restarting. It doesn't help when the message itself is the problem, for example because its JSON is broken. Such a **poison message** would fail forever, so after a few attempts it is moved to a **dead-letter queue** (DLQ), where a person can look at it.
 
-```mermaid
-flowchart LR
-    q[["Consumer.workers.<br/>VirtualTopic.orders"]] --> l[worker]
-    l -->|"returns"| ok["commit: message is gone"]
-    l -->|"throws"| rb["rollback"]
-    rb -->|"attempts 1 to 3:<br/>wait 0.5s, 1s, 2s"| l
-    rb -->|"attempt 4"| dlq[["DLQ.Consumer.workers.<br/>VirtualTopic.orders"]]
-```
+<img src="images/diagrams/readme-05-redelivery-and-dead-letter-queues.jpg" width="1000" alt="Redelivery and dead-letter queues">
 
 Two sides share this job, and each has its own configuration:
 
@@ -371,19 +325,7 @@ More about dead letters:
 
 With acknowledgement after the work, no message is lost, but some arrive twice. This is called **at-least-once** delivery. The typical case is a consumer that finishes its work and dies before it can say so:
 
-```mermaid
-sequenceDiagram
-    participant B as Broker
-    participant C as Consumer
-    participant D as Database
-    B->>C: order 42
-    C->>D: save order 42
-    D-->>C: saved
-    Note over C: crashes before the JMS commit
-    Note over B: no acknowledgement, so order 42 is still here
-    B->>C: order 42 again (JMSRedelivered = true)
-    C->>D: save order 42 a second time?
-```
+<img src="images/diagrams/readme-06-duplicate-messages.jpg" width="1000" alt="Duplicate messages">
 
 A failure *after* a side effect does the same: if the listener saves the order and then throws, the redelivery saves it again.
 
@@ -403,18 +345,7 @@ Which id you choose matters. `JMSMessageID` stays the same when the broker *rede
 
 A plain topic subscriber misses everything published while it is away. With a **durable subscription** the broker remembers the subscriber and keeps its messages until it comes back.
 
-```mermaid
-sequenceDiagram
-    participant P as Publisher
-    participant B as Broker
-    participant D as DurableOrderListener
-    D->>B: subscribe as activemq-consumer / orders-durable-sub
-    D--xB: consumer stops
-    P->>B: 5 orders
-    Note over B: kept for this subscription
-    D->>B: consumer starts with the same two names
-    B->>D: the 5 orders
-```
+<img src="images/diagrams/readme-07-durable-subscriptions.jpg" width="1000" alt="Durable subscriptions">
 
 The broker recognises a subscription by two names together: the **client id** of the connection and the **subscription name**. Come back with the same pair and you continue where you left off. Change one of them and you are a new subscriber, while the old subscription keeps collecting messages that nobody reads.
 
@@ -432,14 +363,7 @@ Messages waiting for a consumer must also survive a restart of the broker. That 
 
 The files belong to **KahaDB**, ActiveMQ's message store. It has two parts: a journal, to which every message is appended, and an index that knows where each message is and which are still needed.
 
-```mermaid
-flowchart LR
-    p[producer] -->|"1. persistent send"| b[broker]
-    b -->|"2. append"| j[("journal<br/>db-1.log, db-2.log, ...")]
-    b -->|"3. confirm"| p
-    b -->|"4. deliver"| c[consumer]
-    c -->|"5. acknowledge"| b
-```
+<img src="images/diagrams/readme-08-persistence-surviving-a-broker-restart.jpg" width="980" alt="Persistence: surviving a broker restart">
 
 Appending to one file is much faster than updating many places on a disk. The price is paid when cleaning up: a journal file (32 MB by default) can only be deleted as a whole, once no message in it is needed. One forgotten message in a dead-letter queue keeps its entire file alive, which is a common reason for a disk that fills up mysteriously.
 
@@ -452,20 +376,7 @@ To try it, stop the consumer, publish 5 orders, run `docker restart activemq` an
 
 Sometimes the sender needs an answer. `POST /v1/orders/quote` asks the consumer to price an order and waits. The rule in this demo is that the total is quantity × unit price, and it is approved up to 5000.
 
-```mermaid
-sequenceDiagram
-    participant C as REST client
-    participant P as QuoteService
-    participant Q as orders.quote.queue
-    participant R as QuoteRequestListener
-    participant T as temporary queue
-    C->>P: POST /v1/orders/quote
-    P->>Q: request (JMSReplyTo = temporary queue)
-    Q->>R: request
-    R->>T: reply (same JMSCorrelationID)
-    T->>P: reply
-    P-->>C: 200 {approved, totalPrice, note}
-```
+<img src="images/diagrams/readme-09-request-reply.jpg" width="1000" alt="Request-reply">
 
 - **The publisher** calls `queueJmsTemplate.sendAndReceive(...)`. Spring creates a temporary queue, puts its name in the `JMSReplyTo` header, sends the request and waits up to 5 seconds. Without a reply the client gets a `504`.
 - **The consumer** simply returns an `OrderQuoteReply` from its listener method. Spring sends it to the `JMSReplyTo` address and copies the `JMSCorrelationID`, so you can match request and reply in the logs.
@@ -512,19 +423,7 @@ It works only if the broker has `schedulerSupport="true"` on the `<broker>` elem
 
 `spring-boot-starter-activemq` creates most of the beans. The project adds only what the defaults don't cover.
 
-```mermaid
-flowchart LR
-    subgraph publisher["Publisher"]
-        svc[EventPublisherService] --> jt[JmsTemplate]
-        qs[QuoteService] --> qjt[queueJmsTemplate]
-    end
-    subgraph consumer["Consumer"]
-        lc["Listener containers"] --> ann["@JmsListener methods"]
-    end
-    jt --> broker((ActiveMQ))
-    qjt --> broker
-    broker --> lc
-```
+<img src="images/diagrams/readme-10-how-spring-connects-the-pieces.jpg" width="1000" alt="How Spring connects the pieces">
 
 - **[`ConnectionFactory`][ConnectionFactory]** opens connections, using the `spring.activemq.*` settings. Boot wraps it in a [`CachingConnectionFactory`][CachingConnectionFactory], so sending doesn't open a new connection each time.
 - **[`JmsTemplate`][JmsTemplate]** sends. The publisher has two: the main one sends to topics, and `queueJmsTemplate` to the quote queue.
@@ -564,13 +463,7 @@ You can also limit the memory of a single destination. When a limit is reached, 
 
 **For availability,** two brokers share one KahaDB directory. The first to lock it is active, and the other waits for the lock. Clients list both addresses, `failover:(tcp://b1:61616,tcp://b2:61616)`, and reconnect by themselves.
 
-```mermaid
-flowchart LR
-    client["client"] --> m["broker 1<br/>active, holds the lock"]
-    client -.->|"after a failover"| s["broker 2<br/>waits for the lock"]
-    m --> disk[("shared KahaDB")]
-    s -.-> disk
-```
+<img src="images/diagrams/readme-11-more-than-one-broker.jpg" width="792" alt="More than one broker">
 
 **For scale or distance,** brokers can be connected into a *network of brokers*. A broker passes messages on to another only when that one has consumers for them.
 

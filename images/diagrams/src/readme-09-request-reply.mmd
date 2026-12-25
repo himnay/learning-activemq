@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant C as REST client
+    participant P as QuoteService
+    participant Q as orders.quote.queue
+    participant R as QuoteRequestListener
+    participant T as temporary queue
+    C->>P: POST /v1/orders/quote
+    P->>Q: request (JMSReplyTo = temporary queue)
+    Q->>R: request
+    R->>T: reply (same JMSCorrelationID)
+    T->>P: reply
+    P-->>C: 200 {approved, totalPrice, note}

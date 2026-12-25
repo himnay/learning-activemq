@@ -1,0 +1,8 @@
+flowchart LR
+    p[Publisher] -->|"1 message"| vt((VirtualTopic.orders))
+    vt -->|copy| qa[["Consumer.billing.<br/>VirtualTopic.orders"]]
+    vt -->|copy| qb[["Consumer.shipping.<br/>VirtualTopic.orders"]]
+    qa --> a1[billing 1]
+    qa --> a2[billing 2]
+    qb --> b1[shipping 1]
+    qb --> b2[shipping 2]

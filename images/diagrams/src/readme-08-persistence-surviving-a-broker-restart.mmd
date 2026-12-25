@@ -1,0 +1,6 @@
+flowchart LR
+    p[producer] -->|"1. persistent send"| b[broker]
+    b -->|"2. append"| j[("journal<br/>db-1.log, db-2.log, ...")]
+    b -->|"3. confirm"| p
+    b -->|"4. deliver"| c[consumer]
+    c -->|"5. acknowledge"| b

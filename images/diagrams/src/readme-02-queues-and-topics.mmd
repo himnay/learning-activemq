@@ -1,0 +1,9 @@
+flowchart LR
+    subgraph queue["Queue: divide the work"]
+        q[["queue"]] -->|m1| qc1[consumer 1]
+        q -->|m2| qc2[consumer 2]
+    end
+    subgraph topic["Topic: broadcast the news"]
+        t(("topic")) -->|"m1, m2"| tc1[subscriber 1]
+        t -->|"m1, m2"| tc2[subscriber 2]
+    end

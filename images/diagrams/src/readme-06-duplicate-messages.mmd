@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant B as Broker
+    participant C as Consumer
+    participant D as Database
+    B->>C: order 42
+    C->>D: save order 42
+    D-->>C: saved
+    Note over C: crashes before the JMS commit
+    Note over B: no acknowledgement, so order 42 is still here
+    B->>C: order 42 again (JMSRedelivered = true)
+    C->>D: save order 42 a second time?
